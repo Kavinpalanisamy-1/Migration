@@ -1,0 +1,15 @@
+package com.example.Migration;
+
+@Component
+public class ProcessPaymentDelegate implements JavaDelegate {
+  @Override public void execute(DelegateExecution ex) {
+    BigDecimal amountDue = (BigDecimal) ex.getVariable("amountDue");
+    // fake payment call
+    boolean success = amountDue == null || amountDue.compareTo(BigDecimal.ZERO) == 0 || Math.random() > 0.2;
+    if (!success) {
+      // will be caught by boundary error with code PAYMENT_FAILED
+      throw new BpmnError("PAYMENT_FAILED", "Payment gateway error");
+    }
+  }
+}
+

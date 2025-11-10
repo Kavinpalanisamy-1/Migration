@@ -1,0 +1,20 @@
+package com.example.Migration.dao;
+
+@Repository
+public class OrderDAO {
+
+  @PersistenceContext
+  private EntityManager em;
+
+  public Order findOrder(Long orderId) {
+    return em.find(Order.class, orderId);
+  }
+
+  public List<OrderItem> findItems(Long orderId) {
+    return em.createQuery(
+        "select i from OrderItem i where i.order.id=:oid", OrderItem.class)
+        .setParameter("oid", orderId)
+        .getResultList();
+  }
+}
+

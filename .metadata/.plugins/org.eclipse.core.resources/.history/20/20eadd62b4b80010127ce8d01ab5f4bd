@@ -1,0 +1,116 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+                  xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+                  xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+                  xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+                  xmlns:modeler="http://camunda.org/schema/modeler/1.0"
+                  xmlns:camunda="http://camunda.org/schema/1.0/bpmn"
+                  id="Definitions_09q8v8k"
+                  targetNamespace="http://bpmn.io/schema/bpmn"
+                  exporter="Camunda Modeler"
+                  exporterVersion="5.35.0"
+                  modeler:executionPlatform="Camunda Platform"
+                  modeler:executionPlatformVersion="7.23.0">
+
+  <bpmn:process id="OrderProcess" name="Order Process" isExecutable="true">
+    <bpmn:startEvent id="StartEvent_1" name="Start Order">
+      <bpmn:outgoing>Flow_1</bpmn:outgoing>
+    </bpmn:startEvent>
+
+    <bpmn:sequenceFlow id="Flow_1" sourceRef="StartEvent_1" targetRef="Task_Pay" />
+
+    <!-- User Task -->
+    <bpmn:userTask id="Task_Pay" name="Pay for products" camunda:assignee="demo">
+      <bpmn:incoming>Flow_1</bpmn:incoming>
+      <bpmn:outgoing>Flow_2</bpmn:outgoing>
+    </bpmn:userTask>
+
+    <bpmn:sequenceFlow id="Flow_2" sourceRef="Task_Pay" targetRef="CallActivity_Retrieve" />
+
+    <!-- Call Activity -->
+    <bpmn:callActivity id="CallActivity_Retrieve" name="Retrieve products" calledElement="RetrieveProductProcess">
+      <bpmn:incoming>Flow_2</bpmn:incoming>
+      <bpmn:outgoing>Flow_3</bpmn:outgoing>
+    </bpmn:callActivity>
+
+    <bpmn:sequenceFlow id="Flow_3" sourceRef="CallActivity_Retrieve" targetRef="Task_Deliver" />
+
+    <!-- Service Task -->
+    <bpmn:serviceTask id="Task_Deliver" name="Deliver products"
+                      camunda:class="com.example.delegate.DeliverProductsDelegate">
+      <bpmn:incoming>Flow_3</bpmn:incoming>
+      <bpmn:outgoing>Flow_4</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:sequenceFlow id="Flow_4" sourceRef="Task_Deliver" targetRef="EndEvent_1" />
+
+    <bpmn:endEvent id="EndEvent_1" name="Order Complete">
+      <bpmn:incoming>Flow_4</bpmn:incoming>
+    </bpmn:endEvent>
+
+  </bpmn:process>
+
+  <!-- Called Subprocess -->
+  <bpmn:process id="RetrieveProductProcess" name="Retrieve Product Process" isExecutable="true">
+    <bpmn:startEvent id="StartEvent_Sub" name="Start Retrieve">
+      <bpmn:outgoing>Flow_Sub1</bpmn:outgoing>
+    </bpmn:startEvent>
+
+    <bpmn:sequenceFlow id="Flow_Sub1" sourceRef="StartEvent_Sub" targetRef="Task_Pick" />
+
+    <bpmn:serviceTask id="Task_Pick" name="Pick items from inventory"
+                      camunda:class="com.example.delegate.PickItemsDelegate">
+      <bpmn:incoming>Flow_Sub1</bpmn:incoming>
+      <bpmn:outgoing>Flow_Sub2</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:sequenceFlow id="Flow_Sub2" sourceRef="Task_Pick" targetRef="Task_Pack" />
+
+    <bpmn:serviceTask id="Task_Pack" name="Pack items"
+                      camunda:class="com.example.delegate.PackItemsDelegate">
+      <bpmn:incoming>Flow_Sub2</bpmn:incoming>
+      <bpmn:outgoing>Flow_Sub3</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:sequenceFlow id="Flow_Sub3" sourceRef="Task_Pack" targetRef="EndEvent_Sub" />
+
+    <bpmn:endEvent id="EndEvent_Sub" name="Retrieve Complete">
+      <bpmn:incoming>Flow_Sub3</bpmn:incoming>
+    </bpmn:endEvent>
+  </bpmn:process>
+
+  <!-- Diagram (for modeler display) -->
+  <bpmndi:BPMNDiagram id="BPMNDiagram_Order">
+    <bpmndi:BPMNPlane id="BPMNPlane_Order" bpmnElement="OrderProcess">
+      <bpmndi:BPMNShape id="Shape_Start" bpmnElement="StartEvent_1">
+        <dc:Bounds x="160" y="220" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Task_Pay" bpmnElement="Task_Pay">
+        <dc:Bounds x="260" y="200" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_CallActivity" bpmnElement="CallActivity_Retrieve">
+        <dc:Bounds x="420" y="200" width="120" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Task_Deliver" bpmnElement="Task_Deliver">
+        <dc:Bounds x="600" y="200" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_End" bpmnElement="EndEvent_1">
+        <dc:Bounds x="760" y="220" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNEdge id="Edge_1" bpmnElement="Flow_1">
+        <di:waypoint x="196" y="238"/><di:waypoint x="260" y="238"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_2" bpmnElement="Flow_2">
+        <di:waypoint x="360" y="238"/><di:waypoint x="420" y="238"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_3" bpmnElement="Flow_3">
+        <di:waypoint x="540" y="238"/><di:waypoint x="600" y="238"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_4" bpmnElement="Flow_4">
+        <di:waypoint x="700" y="238"/><di:waypoint x="760" y="238"/>
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+
+</bpmn:definitions>

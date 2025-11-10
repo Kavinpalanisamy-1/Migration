@@ -1,0 +1,15 @@
+package com.example.Migration;
+
+import org.camunda.bpm.engine.delegate.DelegateExecution;
+import org.camunda.bpm.engine.delegate.JavaDelegate;
+import org.springframework.stereotype.Component;
+
+@Component
+public class ChangePaymentMethodDelegate implements JavaDelegate {
+  @Override public void execute(DelegateExecution ex) {
+    // In a real app you’d store new payment method on the order/customer.
+    // Here we just flip a flag so the next retry is more likely to pass.
+    ex.setVariable("paymentMethodChanged", true);
+  }
+}
+

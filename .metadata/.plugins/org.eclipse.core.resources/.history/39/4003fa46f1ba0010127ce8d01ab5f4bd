@@ -1,0 +1,12 @@
+package com.example.Migration.model;
+
+@Entity
+@Table(name = "inventory")
+public class Inventory {
+  @Id
+  private Long productId;
+  private Integer quantity;
+  private BigDecimal price;
+  private String model; // optional
+  // getters/setters
+}

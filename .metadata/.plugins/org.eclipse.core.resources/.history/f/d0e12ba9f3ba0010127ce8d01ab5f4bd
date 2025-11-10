@@ -1,0 +1,140 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+                  xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+                  xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+                  xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+                  xmlns:camunda="http://camunda.org/schema/1.0/bpmn"
+                  id="Definitions_order_process"
+                  targetNamespace="http://bpmn.io/schema/bpmn">
+
+  <!-- define the error used by boundary event -->
+  <bpmn:error id="Error_PaymentFailed" name="Payment failed" errorCode="PAYMENT_FAILED" />
+
+  <bpmn:process id="order-process" name="Order Process" isExecutable="true">
+
+    <bpmn:startEvent id="StartEvent_OrderInitiated" name="Order initiated">
+      <bpmn:outgoing>Flow_Start_to_Choose</bpmn:outgoing>
+    </bpmn:startEvent>
+
+    <!-- User completes this via REST (/choose/complete) -->
+    <bpmn:userTask id="chooseProducts" name="Choose products" camunda:formRefBinding="latest">
+      <bpmn:incoming>Flow_Start_to_Choose</bpmn:incoming>
+      <bpmn:outgoing>Flow_Choose_to_CallRetrieve</bpmn:outgoing>
+    </bpmn:userTask>
+
+    <!-- Subprocess call: retrieve-products -->
+    <bpmn:callActivity id="retrieveProducts" name="Retrieve products" calledElement="retrieve-products" camunda:calledElement="retrieve-products">
+      <bpmn:incoming>Flow_Choose_to_CallRetrieve</bpmn:incoming>
+      <bpmn:outgoing>Flow_CallRetrieve_to_GwAfterRetrieve</bpmn:outgoing>
+
+      <!-- variable mappings -->
+      <camunda:in source="selectedProductId" target="selectedProductId"/>
+      <camunda:out source="availability" target="availability"/>
+    </bpmn:callActivity>
+
+    <!-- Decide next step based on availability -->
+    <bpmn:exclusiveGateway id="gwAfterRetrieve" name="Available?">
+      <bpmn:incoming>Flow_CallRetrieve_to_GwAfterRetrieve</bpmn:incoming>
+      <bpmn:outgoing>Flow_GwAfterRetrieve_to_Propose</bpmn:outgoing>
+      <bpmn:outgoing>Flow_GwAfterRetrieve_to_EvalNeeded</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+
+    <!-- If NOT available → propose alternatives; if available → skip proposal -->
+    <bpmn:serviceTask id="proposeAlternatives" name="Propose alternative products"
+                      camunda:class="com.example.Migration.Delegate.ProposeAlternativesDelegate">
+      <bpmn:incoming>Flow_GwAfterRetrieve_to_Propose</bpmn:incoming>
+      <bpmn:outgoing>Flow_Propose_to_GwEvalNeeded</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:exclusiveGateway id="gwEvalNeeded" name="Evaluate proposal?">
+      <bpmn:incoming>Flow_Propose_to_GwEvalNeeded</bpmn:incoming>
+      <bpmn:incoming>Flow_GwAfterRetrieve_to_EvalNeeded</bpmn:incoming>
+      <bpmn:outgoing>Flow_GwEvalNeeded_to_Evaluate</bpmn:outgoing>
+      <bpmn:outgoing>Flow_GwEvalNeeded_to_Pay</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+
+    <!-- Evaluate only when proposalMade == true -->
+    <bpmn:serviceTask id="evaluateProposal" name="Evaluate proposal"
+                      camunda:class="com.example.Migration.Delegate.EvaluateProposalDelegate">
+      <bpmn:incoming>Flow_GwEvalNeeded_to_Evaluate</bpmn:incoming>
+      <bpmn:outgoing>Flow_Evaluate_to_GwApproved</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:exclusiveGateway id="gwApproved" name="Approved?">
+      <bpmn:incoming>Flow_Evaluate_to_GwApproved</bpmn:incoming>
+      <bpmn:outgoing>Flow_GwApproved_to_Pay</bpmn:outgoing>
+      <bpmn:outgoing>Flow_GwApproved_to_Declined</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+
+    <!-- Payment (delegate throws BpmnError PAYMENT_FAILED) -->
+    <bpmn:serviceTask id="payForProducts" name="Pay for products"
+                      camunda:class="com.example.Migration.Delegate.ProcessPaymentDelegate">
+      <bpmn:incoming>Flow_GwEvalNeeded_to_Pay</bpmn:incoming>
+      <bpmn:incoming>Flow_GwApproved_to_Pay</bpmn:incoming>
+      <bpmn:incoming>Flow_ChangePayMethod_to_Pay</bpmn:incoming>
+      <bpmn:outgoing>Flow_Pay_to_Purchased</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <!-- boundary error for payment failed -->
+    <bpmn:boundaryEvent id="BoundaryError_Payment" attachedToRef="payForProducts">
+      <bpmn:outgoing>Flow_BoundaryError_to_ChangePayMethod</bpmn:outgoing>
+      <bpmn:errorEventDefinition errorRef="Error_PaymentFailed"/>
+    </bpmn:boundaryEvent>
+
+    <bpmn:serviceTask id="changePaymentMethod" name="Change payment method"
+                      camunda:class="com.example.Migration.Delegate.ChangePaymentMethodDelegate">
+      <bpmn:incoming>Flow_BoundaryError_to_ChangePayMethod</bpmn:incoming>
+      <bpmn:outgoing>Flow_ChangePayMethod_to_Pay</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <!-- End events -->
+    <bpmn:endEvent id="endDeclined" name="Order declined">
+      <bpmn:incoming>Flow_GwApproved_to_Declined</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <bpmn:endEvent id="endPurchased" name="Products purchased">
+      <bpmn:incoming>Flow_Pay_to_Purchased</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <!-- Flows -->
+    <bpmn:sequenceFlow id="Flow_Start_to_Choose" sourceRef="StartEvent_OrderInitiated" targetRef="chooseProducts"/>
+    <bpmn:sequenceFlow id="Flow_Choose_to_CallRetrieve" sourceRef="chooseProducts" targetRef="retrieveProducts"/>
+    <bpmn:sequenceFlow id="Flow_CallRetrieve_to_GwAfterRetrieve" sourceRef="retrieveProducts" targetRef="gwAfterRetrieve"/>
+
+    <!-- Availability routing -->
+    <bpmn:sequenceFlow id="Flow_GwAfterRetrieve_to_Propose" sourceRef="gwAfterRetrieve" targetRef="proposeAlternatives">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><![CDATA[${availability == "NOT_AVAILABLE"}]]></bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_GwAfterRetrieve_to_EvalNeeded" sourceRef="gwAfterRetrieve" targetRef="gwEvalNeeded">
+      <!-- default path when AVAILABLE (or you can add an explicit condition if you prefer) -->
+    </bpmn:sequenceFlow>
+
+    <!-- Evaluate if proposalMade -->
+    <bpmn:sequenceFlow id="Flow_Propose_to_GwEvalNeeded" sourceRef="proposeAlternatives" targetRef="gwEvalNeeded"/>
+    <bpmn:sequenceFlow id="Flow_GwEvalNeeded_to_Evaluate" sourceRef="gwEvalNeeded" targetRef="evaluateProposal">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><![CDATA[${proposalMade == true}]]></bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_GwEvalNeeded_to_Pay" sourceRef="gwEvalNeeded" targetRef="payForProducts"/>
+
+    <!-- Approved? -->
+    <bpmn:sequenceFlow id="Flow_Evaluate_to_GwApproved" sourceRef="evaluateProposal" targetRef="gwApproved"/>
+    <bpmn:sequenceFlow id="Flow_GwApproved_to_Pay" sourceRef="gwApproved" targetRef="payForProducts">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><![CDATA[${approved == true}]]></bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_GwApproved_to_Declined" sourceRef="gwApproved" targetRef="endDeclined">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><![CDATA[${approved == false}]]></bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+
+    <!-- Payment happy path -->
+    <bpmn:sequenceFlow id="Flow_Pay_to_Purchased" sourceRef="payForProducts" targetRef="endPurchased"/>
+
+    <!-- Payment failed loop -->
+    <bpmn:sequenceFlow id="Flow_BoundaryError_to_ChangePayMethod" sourceRef="BoundaryError_Payment" targetRef="changePaymentMethod"/>
+    <bpmn:sequenceFlow id="Flow_ChangePayMethod_to_Pay" sourceRef="changePaymentMethod" targetRef="payForProducts"/>
+
+  </bpmn:process>
+</bpmn:definitions>
